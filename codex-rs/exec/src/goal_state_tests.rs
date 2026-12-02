@@ -89,7 +89,7 @@ fn only_pre_activation_clear_is_ignored() {
 fn lost_activation_notification_fails_instead_of_waiting_for_a_terminal_snapshot() {
     let active = active_goal();
     let mut state = ExecGoalState::activate(active.clone());
-    let lost = InProcessServerEvent::Lagged { skipped: 1 };
+    let lost = AppServerEvent::Lagged { skipped: 1 };
     assert!(state.check_event(Some(&lost)).is_err());
     let mut terminal = active.clone();
     terminal.status = ThreadGoalStatus::Complete;
