@@ -11,10 +11,24 @@ jobs:
   # Keep reusable workflow calls alphabetized. The `required` job below is the
   # version-controlled list that the main-branch ruleset should require.
   bazel:
+    permissions:
+      contents: read
+      id-token: write
     name: Bazel
     if: github.repository == 'openai/codex'
     uses: ./.github/workflows/bazel.yml
     secrets: inherit
+
+  bazel-result:
+    name: Bazel result
+    needs: bazel
+    if: ${{ always() && github.repository == 'openai/codex' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the Bazel workflow to succeed
+        env:
+          BAZEL_RESULT: ${{ needs.bazel.result }}
+        run: test "$BAZEL_RESULT" = success
 
   blob-size-policy:
     name: Blob size policy
@@ -37,12 +51,18 @@ jobs:
     secrets: inherit
 
   rust-ci:
+    permissions:
+      contents: read
+      id-token: write
     name: rust-ci
     if: github.repository == 'openai/codex'
     uses: ./.github/workflows/rust-ci.yml
     secrets: inherit
 
   sdk:
+    permissions:
+      contents: read
+      id-token: write
     name: sdk
     if: github.repository == 'openai/codex'
     uses: ./.github/workflows/sdk.yml
@@ -59,7 +79,6 @@ jobs:
     # required check can appear successful instead of reporting the failure.
     if: ${{ always() }}
     needs:
-      - bazel
       - blob-size-policy
       - cargo-deny
       - codespell
@@ -85,11 +104,11 @@ jobs:
           import runpy
 
           needs = json.loads(os.environ["NEEDS"])
-          expected = {"bazel", "blob-size-policy", "cargo-deny", "codespell", "repo-checks", "rust-ci", "sdk", "fork-exec"}
+          expected = {"blob-size-policy", "cargo-deny", "codespell", "repo-checks", "rust-ci", "sdk", "fork-exec"}
           if needs.keys() != expected:
               raise SystemExit("Incomplete CI dependency results")
           upstream = os.environ["GITHUB_REPOSITORY"] == "openai/codex"
-          inactive = ["fork-exec"] if upstream else ["bazel", "rust-ci", "sdk"]
+          inactive = ["fork-exec"] if upstream else ["rust-ci", "sdk"]
           for name in inactive:
               if needs.pop(name)["result"] != "skipped":
                   raise SystemExit(f"Unexpected CI profile result for {name}")

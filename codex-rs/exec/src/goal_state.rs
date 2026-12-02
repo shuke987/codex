@@ -1,4 +1,4 @@
-use codex_app_server_client::InProcessServerEvent;
+use codex_app_server_client::AppServerEvent;
 use codex_app_server_protocol::ThreadGoal;
 use codex_app_server_protocol::ThreadGoalStatus;
 
@@ -40,12 +40,12 @@ impl ExecGoalState {
         self.pending_activation.is_some()
     }
 
-    pub(crate) fn check_event(&self, event: Option<&InProcessServerEvent>) -> anyhow::Result<()> {
+    pub(crate) fn check_event(&self, event: Option<&AppServerEvent>) -> anyhow::Result<()> {
         match event {
             None if self.is_active() => {
                 anyhow::bail!("Goal event stream closed before goal completion");
             }
-            Some(InProcessServerEvent::Lagged { skipped }) if self.activation_pending() => {
+            Some(AppServerEvent::Lagged { skipped }) if self.activation_pending() => {
                 anyhow::bail!("Goal activation unconfirmed after losing {skipped} events");
             }
             _ => Ok(()),

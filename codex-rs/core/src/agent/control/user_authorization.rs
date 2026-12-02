@@ -47,10 +47,14 @@ struct CapturedRootConversation {
 }
 
 impl RootConversationSource for CapturedRootConversation {
-    fn prepare(&self) -> codex_guardian_context::PreparedRootContext {
+    fn prepare(
+        &self,
+        budgeting: codex_guardian_context::ContextBudgeting,
+    ) -> codex_guardian_context::PreparedRootContext {
         let root_history = &self.history;
         // Join calls to host-confirmed outputs in this snapshot. Older outputs without
         // captured text cannot establish what was sent, including after a hook rewrite.
+        let mut missing_delivered_context = false;
         let delivered_candidates = root_history
             .annotated_items()
             .iter()
@@ -63,17 +67,14 @@ impl RootConversationSource for CapturedRootConversation {
                 else {
                     return None;
                 };
-                let text = envelope
-                    .metadata
-                    .as_ref()?
-                    .delivered_assistant_message
-                    .as_deref()?;
-                Some(RootDeliveredMessage { call_id, text })
+                let (text, incomplete) = envelope.metadata.as_ref()?.confirmed_delivery()?;
+                missing_delivered_context |= incomplete;
+                (!incomplete).then_some(RootDeliveredMessage { call_id, text })
             })
             .collect::<Vec<_>>();
-        let retained_context = root_history.retained_context();
+        let retained_context = budgeting.retained_message_view(root_history.retained_context());
         let reconciled = ReconciledRetainedContext::new(
-            Some(retained_context),
+            Some(&retained_context),
             root_history
                 .annotated_items()
                 .iter()
@@ -239,12 +240,14 @@ impl RootConversationSource for CapturedRootConversation {
             handoff_boundaries: self.handoff_boundaries.clone(),
             latest_user_turn_id: reconciled.latest_user_turn_id.clone(),
             missing_root_instructions: original_missing_root_instructions,
-            missing_assistant_context: retained_context.has_omitted_assistant_messages(),
+            missing_assistant_context: missing_delivered_context
+                || retained_context.has_omitted_assistant_messages(),
             missing_verified_answers: !retained_context.verified_answers_complete(),
         };
         codex_guardian_context::prepare_root_context(
             &request_candidates,
             root_history.original_legacy_user_messages(),
+            budgeting,
         )
     }
 }
@@ -298,7 +301,7 @@ impl LocalAgentControl {
             history: root_history,
             handoff_boundaries,
         });
-        let prepared = request_candidates.prepare();
+        let prepared = request_candidates.prepare(codex_guardian_context::ContextBudgeting::Fixed);
         let root_evidence = root_thread
             .session
             .services
