@@ -14,6 +14,7 @@ on:
       - .github/workflows/fork-release-candidate.yml
       - .github/scripts/smoke-fork-release.py
       - .github/scripts/test_fork_release_source.py
+      - codex-rs/models-manager/models.json
       - codex-rs/Cargo.toml
       - codex-rs/Cargo.lock
       - codex-rs/exec/**
